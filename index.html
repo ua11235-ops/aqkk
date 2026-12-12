@@ -499,7 +499,7 @@ footer .wrap{max-width:1340px}
 </div>
 
 <script>
-const GENERATED_AT = "2026-12-12T13:15:21+00:00";
+const GENERATED_AT = "2026-12-12T21:06:38+08:00";
 
 const ANN = {
  "2023-1": {
@@ -1990,6 +1990,8 @@ DATA.forEach((d,i)=>{
   d.id = i;
   d.ann = ANN[d.a];
   d.isReview = !!d.ann.review;
+  // 操作系统不再区分桌面/服务器，统一归为一类展示
+  if(d.c === "os") delete d.s;
   // 复核公告的有效期起点可能晚于发布日（如「自2026年12月26日起有效期三年」）
   d.pass = d.ann.effectiveFrom || d.ann.date;
   d.exp = fmt(expiryOf(d.pass));
@@ -2056,9 +2058,8 @@ function buildSidebar(){
   list.addEventListener("click", e=>{
     const b = e.target.closest(".catbtn"); if(!b) return;
     state.cat = b.dataset.cat;
-    if(state.cat !== "os" && state.cat !== "db") state.sub = "";
-    if(state.cat === "os" && !state.sub.startsWith("os")) state.sub = "";
-    if(state.cat === "db" && !state.sub.startsWith("db")) state.sub = "";
+    // 只有数据库有细分类型
+    if(state.cat !== "db") state.sub = "";
     syncSubOptions();
     render();
   });
@@ -2113,15 +2114,13 @@ function buildSidebar(){
 function syncSubOptions(){
   const sel = $("fSub");
   let opts = [`<option value="">全部细分类型</option>`];
-  if(state.cat==="os"||state.cat==="all"){
-    opts.push(`<option value="os-desktop">桌面操作系统</option>`,`<option value="os-server">服务器操作系统</option>`);
-  }
+  // 操作系统已合并为一类，不再提供细分项；仅数据库保留集中式/分布式
   if(state.cat==="db"||state.cat==="all"){
     opts.push(`<option value="db-central">集中式数据库</option>`,`<option value="db-dist">分布式数据库</option>`);
   }
   sel.innerHTML = opts.join("");
   sel.value = state.sub || "";
-  sel.disabled = (state.cat!=="os" && state.cat!=="db" && state.cat!=="all");
+  sel.disabled = (state.cat!=="db" && state.cat!=="all");
 }
 
 /* ---------------- filter / sort ---------------- */
