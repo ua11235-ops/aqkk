@@ -71,7 +71,7 @@ h1{margin:0;font-size:26px;font-weight:650;letter-spacing:.5px;line-height:1.25}
 .upd .ago{opacity:.62;font-weight:400}
 
 /* ---------- kpi ---------- */
-.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-top:-34px;position:relative;z-index:2}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px;margin-top:-34px;position:relative;z-index:2}
 .kpi{
   background:var(--card);border:1px solid var(--line);border-radius:var(--r);
   padding:16px 18px;box-shadow:var(--shadow);
@@ -81,6 +81,10 @@ h1{margin:0;font-size:26px;font-weight:650;letter-spacing:.5px;line-height:1.25}
 .kpi em{display:block;font-style:normal;font-size:11.5px;color:var(--ink4);margin-top:2px}
 .kpi.accent strong{color:var(--red)}
 .kpi.gold strong{color:var(--gold)}
+.kpi.risk{cursor:pointer;border-color:#f6d9c2;background:linear-gradient(180deg,#fffdfb,#fff7f1)}
+.kpi.risk:hover{border-color:#eeb98f;box-shadow:0 1px 2px rgba(16,24,40,.05),0 12px 26px -16px rgba(190,90,30,.35)}
+.kpi.risk strong{color:#b4531f}
+.kpi.risk span{color:#a05a2c}
 
 /* ---------- layout ---------- */
 .layout{display:grid;grid-template-columns:258px minmax(0,1fr);gap:20px;padding:22px 0 10px;align-items:start}
@@ -218,6 +222,11 @@ tbody tr:last-child td{border-bottom:0}
 td.num{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink2)}
 .catpill{font-size:11.5px;color:var(--ink3);white-space:nowrap}
 .tagrev{display:inline-block;margin-left:6px;padding:0 6px;border-radius:5px;font-size:11px;font-weight:600;line-height:1.7;color:#7a4b8f;background:#f6effa;border:1px solid #e6d5ef;vertical-align:1px;white-space:nowrap}
+.tagrisk{display:inline-block;margin-left:6px;padding:0 6px;border-radius:5px;font-size:11px;font-weight:700;line-height:1.7;color:#9a3412;background:#fff1e6;border:1px solid #f6c9a8;vertical-align:1px;white-space:nowrap}
+.tagsuper{display:inline-block;margin-left:6px;padding:0 6px;border-radius:5px;font-size:11px;font-weight:600;line-height:1.7;color:#6b7280;background:#f3f4f6;border:1px solid #e2e5ea;vertical-align:1px;white-space:nowrap;text-decoration:line-through;text-decoration-color:#b6bcc6}
+tr.is-risk td{background:#fffaf5}
+tr.is-risk:hover td{background:#fff4ea}
+tr.is-super{opacity:.58}
 
 .lv{display:inline-block;padding:1px 8px;border-radius:6px;font-size:11.5px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
 .lv3{color:#8a5a12;background:#fdf4e2;border:1px solid #f1e0bd}
@@ -311,8 +320,7 @@ footer .wrap{max-width:1340px}
 
 /* ---------- responsive ---------- */
 @media (max-width:1080px){
-  .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .charts{grid-template-columns:1fr}
+  .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}  .charts{grid-template-columns:1fr}
 }
 @media (max-width:860px){
   .layout{grid-template-columns:minmax(0,1fr)}
@@ -369,6 +377,9 @@ footer .wrap{max-width:1340px}
     <div class="kpi"><span>覆盖类别</span><strong id="kpiCat">—</strong><em>CPU / 芯片 / 操作系统 / 数据库</em></div>
     <div class="kpi"><span>当前有效</span><strong id="kpiValid">—</strong><em>未超出三年有效期</em></div>
     <div class="kpi gold"><span>180 天内到期</span><strong id="kpiWarn">—</strong><em>需关注续测情况</em></div>
+    <div class="kpi risk" id="kpiLapsedBox" role="button" tabindex="0" title="点击筛选：未复核且即将过期">
+      <span>⚠ 未复核且将过期</span><strong id="kpiLapsed">—</strong><em>已复核的记录不再重复计入</em>
+    </div>
   </section>
 
   <div class="layout">
@@ -403,6 +414,15 @@ footer .wrap{max-width:1340px}
             <option value="valid">有效</option>
             <option value="warn">180 天内到期</option>
             <option value="dead">已过期</option>
+            <option value="lapsed">⚠ 未复核且即将过期</option>
+          </select>
+        </div>
+        <div class="fgroup">
+          <p class="flabel">复核记录</p>
+          <select id="fSuperseded" aria-label="复核记录">
+            <option value="hide">隐藏已复核替代的原记录</option>
+            <option value="show">显示全部（含原记录）</option>
+            <option value="only">只看已复核替代的原记录</option>
           </select>
         </div>
         <button class="reset" id="reset">
@@ -479,7 +499,7 @@ footer .wrap{max-width:1340px}
 </div>
 
 <script>
-const GENERATED_AT = "2026-12-12T13:08:47+00:00";
+const GENERATED_AT = "2026-12-12T21:06:38+08:00";
 
 const ANN = {
  "2023-1": {
@@ -1978,8 +1998,46 @@ DATA.forEach((d,i)=>{
   d.search = [d.n,d.k||"",d.v,d.ann.label,d.ann.date,(d.ann.reviewed||""),SUBS[d.s]||CATNAME[d.c]].join(" ").toLowerCase();
 });
 
+/* ---------------- 复核关系 ----------------
+   复核通过的产品，其原公告记录不再重复列出（默认隐藏）；
+   只有「被复核批次的公告里、未进入复核名单、且已过期或即将到期」的记录才标记为需关注。 */
+const normName = s => String(s).replace(/\s+/g,"").toLowerCase();
+(()=>{
+  // 1) 找出被复核的原公告（复核公告 meta.reviewed 指明的期号）
+  const reviewedLabels = new Set(
+    Object.values(ANN).filter(a=>a.review && a.reviewed).map(a=>a.reviewed)
+  );
+  const reviewedKeys = new Set(
+    Object.entries(ANN).filter(([k,v])=>!v.review && reviewedLabels.has(v.label)).map(([k])=>k)
+  );
+
+  // 2) 产品名匹配（送测单位可能改名，例如 北京人大金仓 → 中电科金仓，故只按名称比对）
+  const byName = new Map();
+  DATA.filter(d=>!d.isReview).forEach(d=>{
+    const k = normName(d.n);
+    if(!byName.has(k)) byName.set(k, []);
+    byName.get(k).push(d);
+  });
+  const matchedOriginal = new Set();
+  DATA.filter(d=>d.isReview).forEach(r=>{
+    const cands = byName.get(normName(r.n)) || [];
+    const o = cands.find(x=>!matchedOriginal.has(x.id));
+    if(o){
+      o.superseded = true;
+      o.supersededBy = r.id;
+      r.supersedes = o.id;
+      matchedOriginal.add(o.id);
+    }
+  });
+
+  // 3) 未复核且临近/已过期 —— 仅在「已被复核覆盖的公告批次」内判定
+  DATA.forEach(d=>{
+    d.lapsed = reviewedKeys.has(d.a) && !d.isReview && !d.superseded && d.status !== "valid";
+  });
+})();
+
 /* ---------------- state ---------------- */
-const state = {q:"", cat:"all", sub:"", lv:"", year:"", period:"", status:"", sort:"date-desc", view:"group"};
+const state = {q:"", cat:"all", sub:"", lv:"", year:"", period:"", status:"", superseded:"hide", sort:"date-desc", view:"group"};
 
 /* ---------------- init UI ---------------- */
 const $ = id => document.getElementById(id);
@@ -2027,9 +2085,10 @@ function buildSidebar(){
     render();
   });
   $("fStatus").addEventListener("change", e=>{ state.status = e.target.value; render(); });
+  $("fSuperseded").addEventListener("change", e=>{ state.superseded = e.target.value; render(); });
   $("reset").addEventListener("click", ()=>{
-    Object.assign(state,{q:"",cat:"all",sub:"",lv:"",year:"",period:"",status:"",sort:"date-desc",view:"group"});
-    $("q").value=""; $("fSub").value=""; $("fLevel").value=""; $("fYear").value=""; $("fPeriod").value=""; $("fStatus").value="";
+    Object.assign(state,{q:"",cat:"all",sub:"",lv:"",year:"",period:"",status:"",superseded:"hide",sort:"date-desc",view:"group"});
+    $("q").value=""; $("fSub").value=""; $("fLevel").value=""; $("fYear").value=""; $("fPeriod").value=""; $("fStatus").value=""; $("fSuperseded").value="hide";
     document.querySelectorAll("[data-sort]").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.sort==="date-desc")));
     document.querySelectorAll("[data-view]").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.view==="group")));
     syncSubOptions(); render();
@@ -2073,7 +2132,11 @@ function filtered(){
     if(state.lv && String(d.lv)!==state.lv) return false;
     if(state.year && d.pass.slice(0,4)!==state.year) return false;
     if(state.period && d.a!==state.period) return false;
-    if(state.status && d.status!==state.status) return false;
+    if(state.status==="lapsed"){ if(!d.lapsed) return false; }
+    else if(state.status && d.status!==state.status) return false;
+    // 复核替代的原记录：默认隐藏，避免与复核结果重复
+    if(state.superseded==="hide" && d.superseded) return false;
+    if(state.superseded==="only" && !d.superseded) return false;
     if(state.q){
       const parts = state.q.toLowerCase().split(/\s+/).filter(Boolean);
       if(!parts.every(p=>d.search.includes(p))) return false;
@@ -2102,9 +2165,16 @@ function statusCell(d){
 function rowHTML(d, flat){
   const kHTML = d.k ? `<span class="k">内核 ${esc(d.k)}</span>` : "";
   const revHTML = d.isReview ? `<span class="tagrev" title="复核结论，原公告 ${esc(d.ann.reviewed||"")}">复核</span>` : "";
+  const riskHTML = d.lapsed
+    ? `<span class="tagrisk" title="未列入复核名单，且${d.status==="dead"?"已过期":"即将过期"}，建议尽快替换">⚠ 未复核·${d.status==="dead"?"已过期":"将过期"}</span>`
+    : "";
+  const superHTML = d.superseded
+    ? `<span class="tagsuper" title="该产品已通过复核，见对应复核记录">已被复核替代</span>`
+    : "";
   const cat = flat ? `<td class="hide-s"><span class="catpill">${CATNAME[d.c]}${d.s?` · ${SUBS[d.s]}`:""}</span></td>` : "";
-  return `<tr data-id="${d.id}" tabindex="0">
-    <td><span class="pname">${esc(d.n)}</span>${kHTML}${revHTML}</td>
+  const cls = d.lapsed ? "is-risk" : (d.superseded ? "is-super" : "");
+  return `<tr data-id="${d.id}" tabindex="0" class="${cls}">
+    <td><span class="pname">${esc(d.n)}</span>${kHTML}${revHTML}${riskHTML}${superHTML}</td>
     ${cat}
     <td>${lvBadge(d.lv)}</td>
     <td class="vend hide-m">${esc(d.v)}</td>
@@ -2192,7 +2262,9 @@ function renderChips(){
   if(state.lv) parts.push(["等级", LVNAME[+state.lv], "lv"]);
   if(state.year) parts.push(["年份", state.year+" 年", "year"]);
   if(state.period) parts.push(["公告", ANN[state.period].label, "period"]);
-  if(state.status) parts.push(["状态", {valid:"有效",warn:"180天内到期",dead:"已过期"}[state.status], "status"]);
+  if(state.status) parts.push(["状态", {valid:"有效",warn:"180天内到期",dead:"已过期",lapsed:"⚠ 未复核且将过期"}[state.status], "status"]);
+  if(state.superseded==="only") parts.push(["复核记录", "只看已被复核替代", "superseded"]);
+  if(state.superseded==="show") parts.push(["复核记录", "显示全部（含原记录）", "superseded"]);
   if(state.q) parts.push(["关键词", state.q, "q"]);
   const box = $("chips");
   if(!parts.length){ box.innerHTML=""; return; }
@@ -2260,7 +2332,24 @@ function kpis(){
   $("kpiCat").textContent = CATS.filter(c=>DATA.some(d=>d.c===c.k)).length;
   $("kpiValid").textContent = DATA.filter(d=>d.status!=="dead").length;
   $("kpiWarn").textContent = DATA.filter(d=>d.status==="warn").length;
+  $("kpiLapsed").textContent = DATA.filter(d=>d.lapsed).length;
   $("footCount").textContent = DATA.length;
+}
+
+/* 点击「未复核且将过期」卡片直接筛选 */
+function bindLapsedShortcut(){
+  const box = $("kpiLapsedBox");
+  if(!box) return;
+  const go = ()=>{
+    state.status = "lapsed";
+    state.superseded = "hide";
+    $("fStatus").value = "lapsed";
+    $("fSuperseded").value = "hide";
+    render();
+    $("results").scrollIntoView({behavior:"smooth", block:"start"});
+  };
+  box.addEventListener("click", go);
+  box.addEventListener("keydown", e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); go(); } });
 }
 
 /* ---------------- announcement cards ---------------- */
@@ -2307,11 +2396,17 @@ function openDetail(id){
         <dt>公告期号</dt><dd>${ANN[d.a].label}</dd>
         <dt>公告日期</dt><dd class="mono">${ANN[d.a].date}</dd>
         ${d.ann.reviewed?`<dt>复核对象</dt><dd>${esc(d.ann.reviewed)} 结果公告中的产品</dd>`:""}
+        ${d.superseded&&d.supersededBy!=null?`<dt>复核情况</dt><dd><span style="color:#7a4b8f">已通过复核</span>，见 <a href="#" data-open="${d.supersededBy}" style="color:#2f5fb3">复核记录</a></dd>`:""}
+        ${d.isReview&&d.supersedes!=null?`<dt>原记录</dt><dd><a href="#" data-open="${d.supersedes}" style="color:#2f5fb3">查看原测评记录</a></dd>`:""}
         <dt>执行指南</dt><dd>${esc(ANN[d.a].guide)}</dd>
         <dt>有效期</dt><dd>${d.ann.effectiveFrom?`自 ${d.ann.effectiveFrom} 起三年`:"自公告发布之日起三年"}</dd>
       </dl>
-      <div class="note"><b>说明：</b>${d.isReview
-        ? `本条来自<b>复核结果公告</b>（${ANN[d.a].label}，${ANN[d.a].date} 发布），复核的是 ${esc(d.ann.reviewed||"原公告")} 中的产品，有效期按公告载明自 ${d.pass} 起重新计算三年。`
+      <div class="note"><b>说明：</b>${d.lapsed
+        ? `本条为 <b>${esc(ANN[d.a].label)}</b> 中的产品，<b>未列入后续复核名单</b>，将于 ${d.exp} 到期${d.status==="dead"?"（已过期）":"，仅剩 "+d.left+" 天"}。如仍需使用，建议关注官方复核或重新送测安排。`
+        : d.isReview
+        ? `本条来自<b>复核结果公告</b>（${ANN[d.a].label}，${ANN[d.a].date} 发布），复核的是 ${esc(d.ann.reviewed||"原公告")} 中的产品，有效期按公告载明自 ${d.pass} 起重新计算三年。原公告中的同名记录已不再重复列出。`
+        : d.superseded
+        ? `该产品已通过复核，有效期已由复核结果延续；为避免重复，原记录默认从列表中隐藏（可在左侧「复核记录」中切换查看）。`
         : `安全可靠测评自 2023 年起按批次公布，公告未单列"评审日期"，故以公告发布日期作为通过测评时间；有效期按公告载明"自发布之日起三年"由系统推算。`}实际以官方公告为准。</div>
       ${others.length?`<div class="more"><h4>同一送测单位的其他通过产品</h4><ul>
         ${others.map(o=>`<li><a href="#" data-open="${o.id}">${esc(o.n)}</a><span>${o.pass}</span></li>`).join("")}
@@ -2335,10 +2430,12 @@ function closeDetail(){
 
 /* ---------------- CSV ---------------- */
 function exportCSV(){
-  const rows = [["产品名称","内核/版本","类别","细分类型","安全可靠等级","送测单位","通过测评时间","公告期号","公告日期","有效期至","状态","剩余天数","公告链接"]];
+  const rows = [["产品名称","内核/版本","类别","细分类型","安全可靠等级","送测单位","通过测评时间","公告期号","公告日期","有效期至","状态","剩余天数","复核情况","公告链接"]];
   VIEW.forEach(d=>rows.push([
     d.n, d.k||"", CATNAME[d.c], d.s?SUBS[d.s]:"", LVNAME[d.lv], d.v, d.pass, ANN[d.a].label, ANN[d.a].date, d.exp,
-    d.status==="dead"?"已过期":d.status==="warn"?"即将到期":"有效中", d.left, ANN[d.a].url
+    d.status==="dead"?"已过期":d.status==="warn"?"即将到期":"有效中", d.left,
+    d.isReview?"复核通过":(d.superseded?"已被复核替代":(d.lapsed?"未复核，即将/已过期":"")),
+    ANN[d.a].url
   ]));
   const csv = "\ufeff" + rows.map(r=>r.map(v=>{
     const s = String(v);
@@ -2360,6 +2457,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
   renderAnn();
   render();
   renderUpdated();
+  bindLapsedShortcut();
   // 每分钟刷新一次“x 分钟前”
   setInterval(renderUpdated, 60000);
 
@@ -2379,6 +2477,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
     else if(k==="sub"){ state.sub=""; $("fSub").value=""; render(); }
     else if(k==="lv"){ state.lv=""; $("fLevel").value=""; render(); }
     else if(k==="status"){ state.status=""; $("fStatus").value=""; render(); }
+    else if(k==="superseded"){ state.superseded="hide"; $("fSuperseded").value="hide"; render(); }
   });
 
   $("results").addEventListener("click", e=>{
