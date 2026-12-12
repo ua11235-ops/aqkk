@@ -549,6 +549,7 @@ DATA.forEach((d,i)=>{
    复核通过的产品，其原公告记录不再重复列出（默认隐藏）；
    只有「被复核批次的公告里、未进入复核名单、且已过期或即将到期」的记录才标记为需关注。 */
 const normName = s => String(s).replace(/\s+/g,"").toLowerCase();
+const normKernel = s => String(s||"").replace(/[\s\u00a0]/g,"").toLowerCase().replace(/^linuxkernel/,"");
 (()=>{
   // 1) 找出被复核的原公告（复核公告 meta.reviewed 指明的期号）
   const reviewedLabels = new Set(
@@ -558,23 +559,33 @@ const normName = s => String(s).replace(/\s+/g,"").toLowerCase();
     Object.entries(ANN).filter(([k,v])=>!v.review && reviewedLabels.has(v.label)).map(([k])=>k)
   );
 
-  // 2) 产品名匹配（送测单位可能改名，例如 北京人大金仓 → 中电科金仓，故只按名称比对）
+  // 2) 匹配原记录。
+  //    注意同名产品可能跨批次出现且内核版本不同（例如「统信桌面操作系统V20」在
+  //    2023 年第1号为内核 4.19、2024 年第1号为内核 5.10），只按名称会错配，
+  //    因此按「同批次 > 同内核 > 名称」的优先级择优匹配。
   const byName = new Map();
   DATA.filter(d=>!d.isReview).forEach(d=>{
     const k = normName(d.n);
     if(!byName.has(k)) byName.set(k, []);
     byName.get(k).push(d);
   });
-  const matchedOriginal = new Set();
+  const matched = new Set();
   DATA.filter(d=>d.isReview).forEach(r=>{
-    const cands = byName.get(normName(r.n)) || [];
-    const o = cands.find(x=>!matchedOriginal.has(x.id));
-    if(o){
-      o.superseded = true;
-      o.supersededBy = r.id;
-      r.supersedes = o.id;
-      matchedOriginal.add(o.id);
-    }
+    const cands = (byName.get(normName(r.n)) || []).filter(x=>!matched.has(x.id));
+    if(!cands.length) return;
+    const score = x => {
+      let s = 0;
+      if(reviewedKeys.has(x.a)) s += 100;                       // 属于被复核的原批次
+      if(normKernel(x.k) && normKernel(x.k) === normKernel(r.k)) s += 50; // 内核版本一致
+      if(!x.k && !r.k) s += 10;                                  // 都没内核版本
+      return s;
+    };
+    cands.sort((a,b)=> score(b) - score(a));
+    const o = cands[0];
+    o.superseded = true;
+    o.supersededBy = r.id;
+    r.supersedes = o.id;
+    matched.add(o.id);
   });
 
   // 3) 未复核且临近/已过期 —— 仅在「已被复核覆盖的公告批次」内判定
