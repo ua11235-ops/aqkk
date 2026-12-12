@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>安全可靠测评结果库 · __YEARSPAN__</title>
+<title>安全可靠测评结果库 · 2023—2026</title>
 <style>
 :root{
   --ink:#15171c; --ink2:#3f4550; --ink3:#7b8391; --ink4:#a2a9b4;
@@ -217,6 +217,7 @@ tbody tr:last-child td{border-bottom:0}
 .vend{color:var(--ink2);max-width:230px}
 td.num{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink2)}
 .catpill{font-size:11.5px;color:var(--ink3);white-space:nowrap}
+.tagrev{display:inline-block;margin-left:6px;padding:0 6px;border-radius:5px;font-size:11px;font-weight:600;line-height:1.7;color:#7a4b8f;background:#f6effa;border:1px solid #e6d5ef;vertical-align:1px;white-space:nowrap}
 
 .lv{display:inline-block;padding:1px 8px;border-radius:6px;font-size:11.5px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
 .lv3{color:#8a5a12;background:#fdf4e2;border:1px solid #f1e0bd}
@@ -480,9 +481,6 @@ footer .wrap{max-width:1340px}
 <script>
 const GENERATED_AT = "__GENERATED__";
 
-// 自动采集周期（小时），由 collector.py 按 workflow 的 cron 注入
-const REFRESH_HOURS = __REFRESH_HOURS__;
-
 const ANN = __ANN__;
 
 const DATA = __DATA__;
@@ -516,11 +514,13 @@ function expiryOf(passDate){
 DATA.forEach((d,i)=>{
   d.id = i;
   d.ann = ANN[d.a];
-  d.pass = d.ann.date;
+  d.isReview = !!d.ann.review;
+  // 复核公告的有效期起点可能晚于发布日（如「自2026年12月26日起有效期三年」）
+  d.pass = d.ann.effectiveFrom || d.ann.date;
   d.exp = fmt(expiryOf(d.pass));
   d.left = key(D(d.exp)) - key(TODAY);
   d.status = d.left < 0 ? "dead" : (d.left <= 180 ? "warn" : "valid");
-  d.search = [d.n,d.k||"",d.v,d.ann.label,d.ann.date,SUBS[d.s]||CATNAME[d.c]].join(" ").toLowerCase();
+  d.search = [d.n,d.k||"",d.v,d.ann.label,d.ann.date,(d.ann.reviewed||""),SUBS[d.s]||CATNAME[d.c]].join(" ").toLowerCase();
 });
 
 /* ---------------- state ---------------- */
@@ -646,9 +646,10 @@ function statusCell(d){
 
 function rowHTML(d, flat){
   const kHTML = d.k ? `<span class="k">内核 ${esc(d.k)}</span>` : "";
+  const revHTML = d.isReview ? `<span class="tagrev" title="复核结论，原公告 ${esc(d.ann.reviewed||"")}">复核</span>` : "";
   const cat = flat ? `<td class="hide-s"><span class="catpill">${CATNAME[d.c]}${d.s?` · ${SUBS[d.s]}`:""}</span></td>` : "";
   return `<tr data-id="${d.id}" tabindex="0">
-    <td><span class="pname">${esc(d.n)}</span>${kHTML}</td>
+    <td><span class="pname">${esc(d.n)}</span>${kHTML}${revHTML}</td>
     ${cat}
     <td>${lvBadge(d.lv)}</td>
     <td class="vend hide-m">${esc(d.v)}</td>
@@ -697,8 +698,10 @@ function renderCharts(list){
   const max = Math.max(1, ...periods.map(p=>byPeriod[p]||0));
   $("chartTime").innerHTML = periods.map(p=>{
     const n = byPeriod[p]||0;
+    const short = ANN[p].label.replace("年第","·").replace("号","").replace("（复核）","");
+    const revMark = ANN[p].review ? " ⟲" : "";
     return `<div class="bar" title="${ANN[p].label} ${ANN[p].date} · ${n} 项">
-      <span class="lb">${ANN[p].label.replace("年第","·").replace("号","")}</span>
+      <span class="lb">${short}${revMark}</span>
       <span class="track"><span class="fill" style="width:${n?Math.max(n/max*100,3):0}%;opacity:${n?1:.18}"></span></span>
       <span class="n">${n}</span></div>`;
   }).join("");
@@ -784,15 +787,14 @@ function renderUpdated(){
   else if(diffMin < 60*24) ago = `${Math.floor(diffMin/60)} 小时前`;
   else ago = `${Math.floor(diffMin/1440)} 天前`;
 
-  // 阈值随采集周期走：留出 1.5 倍余量，容忍定时任务的排队延迟与偶发跳过
-  const CYCLE = REFRESH_HOURS * 60;
+  // 超过 24 小时视为采集可能中断（正常每 6 小时一次）
   let cls = "upd";
-  if(diffMin >= CYCLE * 4) cls = "upd old";
-  else if(diffMin >= CYCLE * 1.5) cls = "upd stale";
+  if(diffMin >= 60*24*3) cls = "upd old";
+  else if(diffMin >= 60*24) cls = "upd stale";
 
   box.className = cls;
   txt.innerHTML = `数据更新于 <b>${fmtLocal(gen)}</b> <span class="ago">· ${ago}</span>`;
-  box.title = `采集器最后运行时间（本地时区）。GitHub Actions 每 ${REFRESH_HOURS} 小时自动采集一次。`;
+  box.title = "采集器最后运行时间（本地时区）。GitHub Actions 每 6 小时自动采集一次。";
 }
 
 /* ---------------- KPIs ---------------- */
@@ -812,10 +814,12 @@ function renderAnn(){
   $("anngrid").innerHTML = order.map(([k,v])=>{
     const items = DATA.filter(d=>d.a===k);
     const cats = [...new Set(items.map(d=>CATNAME[d.c]))];
+    const rev = v.review ? `<span class="tagrev">复核</span>` : "";
+    const sub = v.reviewed ? `原 ${v.reviewed}` : "";
     return `<button class="ann" data-period="${k}">
-      <div class="top"><span class="no">${v.label}</span><span class="dt">${v.date}</span></div>
-      <div class="n">${items.length}<small>项通过</small></div>
-      <div class="tags">${cats.map(c=>`<span>${c}</span>`).join("")}</div>
+      <div class="top"><span class="no">${v.label}${rev}</span><span class="dt">${v.date}</span></div>
+      <div class="n">${items.length}<small>项${v.review ? "复核通过" : "通过"}</small></div>
+      <div class="tags">${cats.map(c=>`<span>${c}</span>`).join("")}${sub?`<span>${sub}</span>`:""}</div>
     </button>`;
   }).join("");
   $("anngrid").addEventListener("click", e=>{
@@ -835,22 +839,25 @@ function openDetail(id){
   $("sheet").innerHTML = `
     <div class="head">
       <button class="close" id="closeBtn" aria-label="关闭">✕</button>
-      <h2 id="sheetTitle">${esc(d.n)}</h2>
+      <h2 id="sheetTitle">${esc(d.n)}${d.isReview?`<span class="tagrev">复核</span>`:""}</h2>
       <div class="sub">${lvBadge(d.lv)}<span>${CATNAME[d.c]}${d.s?` · ${SUBS[d.s]}`:""}</span><span class="st ${d.status==="warn"?"warn":d.status==="dead"?"dead":"ok"}"><i></i>${stTxt}</span></div>
     </div>
     <div class="body">
       <dl class="kv">
         <dt>送测单位</dt><dd>${esc(d.v)}</dd>
-        <dt>通过测评时间</dt><dd class="mono"><b>${d.pass}</b>　（${ANN[d.a].label} 发布之日）</dd>
+        <dt>通过测评时间</dt><dd class="mono"><b>${d.pass}</b>　（${d.ann.effectiveFrom ? "公告载明有效期起始日" : ANN[d.a].label+" 发布之日"}）</dd>
         <dt>有效期至</dt><dd class="mono">${d.exp}${d.status==="dead"?`　<span style="color:#a2a9b4">已超期 ${Math.abs(d.left)} 天</span>`:`　<span style="color:#2b7f5b">剩余 ${d.left} 天</span>`}</dd>
         <dt>安全可靠等级</dt><dd>${LVNAME[d.lv]}</dd>
         ${d.k?`<dt>内核 / 版本</dt><dd>${esc(d.k)}</dd>`:""}
         <dt>公告期号</dt><dd>${ANN[d.a].label}</dd>
         <dt>公告日期</dt><dd class="mono">${ANN[d.a].date}</dd>
+        ${d.ann.reviewed?`<dt>复核对象</dt><dd>${esc(d.ann.reviewed)} 结果公告中的产品</dd>`:""}
         <dt>执行指南</dt><dd>${esc(ANN[d.a].guide)}</dd>
-        <dt>有效期</dt><dd>自公告发布之日起三年</dd>
+        <dt>有效期</dt><dd>${d.ann.effectiveFrom?`自 ${d.ann.effectiveFrom} 起三年`:"自公告发布之日起三年"}</dd>
       </dl>
-      <div class="note"><b>说明：</b>安全可靠测评自 2023 年起按批次公布，公告未单列"评审日期"，故以公告发布日期作为通过测评时间；有效期按公告载明"自发布之日起三年"由系统推算，实际以官方公告为准。</div>
+      <div class="note"><b>说明：</b>${d.isReview
+        ? `本条来自<b>复核结果公告</b>（${ANN[d.a].label}，${ANN[d.a].date} 发布），复核的是 ${esc(d.ann.reviewed||"原公告")} 中的产品，有效期按公告载明自 ${d.pass} 起重新计算三年。`
+        : `安全可靠测评自 2023 年起按批次公布，公告未单列"评审日期"，故以公告发布日期作为通过测评时间；有效期按公告载明"自发布之日起三年"由系统推算。`}实际以官方公告为准。</div>
       ${others.length?`<div class="more"><h4>同一送测单位的其他通过产品</h4><ul>
         ${others.map(o=>`<li><a href="#" data-open="${o.id}">${esc(o.n)}</a><span>${o.pass}</span></li>`).join("")}
       </ul></div>`:""}
