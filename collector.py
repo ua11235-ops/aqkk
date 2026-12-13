@@ -296,7 +296,9 @@ def collect():
 
 
 def write_outputs(payload, regenerate_only=False):
-    with open(DATA_FILE, "w", encoding="utf-8") as f:
+    # newline="\n" 固定换行符：否则在 Windows 本地生成的文件会变成 CRLF，
+    # 与 CI（Linux）产出的 LF 版本产生整文件差异
+    with open(DATA_FILE, "w", encoding="utf-8", newline="\n") as f:
         json.dump(payload, f, ensure_ascii=False, indent=1)
     print("      已写入 %s" % os.path.basename(DATA_FILE))
 
@@ -313,7 +315,7 @@ def write_outputs(payload, regenerate_only=False):
     html = html.replace("__ANNCOUNT__", str(len(payload["announcements"])))
     html = html.replace("__YEARSPAN__", year_span(payload["announcements"]))
 
-    with open(INDEX_FILE, "w", encoding="utf-8") as f:
+    with open(INDEX_FILE, "w", encoding="utf-8", newline="\n") as f:
         f.write(html)
     print("      已写入 %s" % os.path.basename(INDEX_FILE))
 

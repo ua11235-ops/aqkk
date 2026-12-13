@@ -91,7 +91,8 @@ h1{margin:0;font-size:26px;font-weight:650;letter-spacing:.5px;line-height:1.25}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
 
 /* ---------- sidebar ---------- */
-aside{position:sticky;top:16px}
+/* 吸顶工具栏占了视口顶端，侧栏要往下让开，否则顶部会被挡住 */
+aside{position:sticky;top:calc(var(--dock-h,0px) + 16px)}
 .filters{padding:6px 6px 10px}
 .fgroup{padding:12px 12px 4px}
 .fgroup + .fgroup{border-top:1px dashed var(--line)}
@@ -149,6 +150,25 @@ select:focus{outline:none;border-color:var(--red2);box-shadow:0 0 0 3px rgba(200
   transition:background .15s,color .15s,box-shadow .15s;
 }
 .seg button[aria-pressed="true"]{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(16,24,40,.1);font-weight:600}
+
+/* ---------- sticky toolbar（搜索栏随滚动常驻） ---------- */
+/* .dock 用 position:sticky 吸附在视口顶端，页面拉到哪都能直接用搜索；
+   吸附后（.is-stuck）只做视觉变化（毛玻璃、投影、圆角），不改内边距/换行，
+   否则工具栏高度一变，下方内容会跟着跳动，--dock-h 也会量到过渡中的中间值。 */
+.dock{position:sticky;top:0;z-index:40}
+.dock .card.toolbar{
+  transition:border-radius .18s ease,box-shadow .18s ease,background .18s ease,border-color .18s ease;
+}
+.dock.is-stuck .card.toolbar{
+  border-radius:0 0 var(--r) var(--r);border-top-color:transparent;
+  background:rgba(255,255,255,.9);
+  -webkit-backdrop-filter:blur(12px) saturate(1.25);
+  backdrop-filter:blur(12px) saturate(1.25);
+  box-shadow:0 12px 26px -20px rgba(16,24,40,.6),0 1px 0 rgba(16,24,40,.05);
+}
+.dock.is-stuck .search input{background:#fff}
+/* 跳转目标要给吸顶栏留出高度，否则 scrollIntoView 会把标题顶到栏后面 */
+.results-head,.charts,.section-title,.group,#results{scroll-margin-top:calc(var(--dock-h,0px) + 14px)}
 
 /* ---------- charts ---------- */
 .charts{display:grid;grid-template-columns:1.15fr .85fr;gap:14px;margin-top:14px}
@@ -334,6 +354,12 @@ footer .wrap{max-width:1340px}
   td.hide-s,th.hide-s{display:none}
   .charts{gap:10px}
   .panel{padding:12px 12px 14px}
+  /* 窄屏：搜索独占一行、排序/视图换到第二行，控件保持横排可点。
+     这套紧凑排版与是否吸附无关（只在滚动时切换会导致高度跳变），始终生效。 */
+  .card.toolbar{padding:8px 10px;gap:7px}
+  .search{flex:1 1 100%;min-width:0}
+  .seg{flex:0 0 auto}
+  .seg button{padding:5px 9px;white-space:nowrap;font-size:12.5px}
 }
 @media (max-width:560px){
   .kpis{grid-template-columns:1fr 1fr;gap:10px}
@@ -348,6 +374,7 @@ footer .wrap{max-width:1340px}
 }
 @media print{
   .hero-meta,aside,.toolbar,.charts,.anngrid,footer .no-print{display:none}
+  .dock{position:static}
 }
 </style>
 </head>
@@ -433,20 +460,22 @@ footer .wrap{max-width:1340px}
     </aside>
 
     <main>
-      <div class="card toolbar">
-        <div class="search">
-          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.6"/><path d="M10.6 10.6L14 14"/></svg>
-          <input id="q" type="search" placeholder="搜索产品名称、版本、送测单位、公告期号…（按 / 聚焦）" autocomplete="off">
-        </div>
-        <div class="seg" role="group" aria-label="排序">
-          <button data-sort="date-desc" aria-pressed="true">最新通过</button>
-          <button data-sort="date-asc" aria-pressed="false">最早通过</button>
-          <button data-sort="level-desc" aria-pressed="false">等级</button>
-          <button data-sort="name-asc" aria-pressed="false">名称</button>
-        </div>
-        <div class="seg" role="group" aria-label="视图">
-          <button data-view="group" aria-pressed="true">分类</button>
-          <button data-view="flat" aria-pressed="false">列表</button>
+      <div class="dock" id="dock">
+        <div class="card toolbar">
+          <div class="search">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.6"/><path d="M10.6 10.6L14 14"/></svg>
+            <input id="q" type="search" placeholder="搜索产品名称、版本、送测单位、公告期号…（按 / 聚焦）" autocomplete="off">
+          </div>
+          <div class="seg" role="group" aria-label="排序">
+            <button data-sort="date-desc" aria-pressed="true">最新通过</button>
+            <button data-sort="date-asc" aria-pressed="false">最早通过</button>
+            <button data-sort="level-desc" aria-pressed="false">等级</button>
+            <button data-sort="name-asc" aria-pressed="false">名称</button>
+          </div>
+          <div class="seg" role="group" aria-label="视图">
+            <button data-view="group" aria-pressed="true">分类</button>
+            <button data-view="flat" aria-pressed="false">列表</button>
+          </div>
         </div>
       </div>
 
@@ -465,7 +494,7 @@ footer .wrap{max-width:1340px}
         </div>
       </div>
 
-      <div class="results-head">
+      <div class="results-head" id="resultsHead">
         <h2>测评结果 <span class="cnt">共 <b id="resCount">0</b> 条</span></h2>
         <button class="ghostbtn" id="export">
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8m0 0L5 7m3 3l3-3M2.5 12.5v1a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1"/></svg>
@@ -2356,7 +2385,7 @@ function bindLapsedShortcut(){
     $("fStatus").value = "lapsed";
     $("fSuperseded").value = "hide";
     render();
-    $("results").scrollIntoView({behavior:"smooth", block:"start"});
+    $("resultsHead").scrollIntoView({behavior:"smooth", block:"start"});
   };
   box.addEventListener("click", go);
   box.addEventListener("keydown", e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); go(); } });
@@ -2381,7 +2410,7 @@ function renderAnn(){
     state.period = b.dataset.period; state.year = ANN[state.period].date.slice(0,4);
     $("fPeriod").value = state.period; $("fYear").value = state.year;
     render();
-    $("results").scrollIntoView({behavior:"smooth", block:"start"});
+    $("resultsHead").scrollIntoView({behavior:"smooth", block:"start"});
   });
 }
 
@@ -2438,6 +2467,41 @@ function closeDetail(){
   document.body.style.overflow = "";
 }
 
+/* ---------------- 吸顶搜索栏 ----------------
+   搜索栏所在的 .dock 用 position:sticky 吸在视口顶部，页面滚到哪都能直接搜索。
+   这里只负责两件事：
+   1) 判断是否已吸附（.is-stuck），据此加毛玻璃、投影和贴边圆角（只改视觉，
+      不改内边距/换行，否则高度一变下方内容会跳动）；
+   2) 把实测高度写进 --dock-h，供 scroll-margin-top 给锚点跳转留出位置。 */
+function initStickyDock(){
+  const dock = $("dock");
+  if(!dock) return;
+  const root = document.documentElement;
+  let stuck = false, raf = 0;
+
+  const measure = ()=>{
+    root.style.setProperty("--dock-h", dock.offsetHeight + "px");
+  };
+  const update = ()=>{
+    raf = 0;
+    // 吸附判据：dock 的顶端到达视口顶部（留 1px 容差，避免亚像素抖动反复切换）
+    const now = dock.getBoundingClientRect().top <= 1;
+    if(now !== stuck){
+      stuck = now;
+      dock.classList.toggle("is-stuck", stuck);
+    }
+  };
+  const schedule = ()=>{ if(!raf) raf = requestAnimationFrame(update); };
+
+  measure();
+  update();
+  window.addEventListener("scroll", schedule, {passive:true});
+  window.addEventListener("resize", ()=>{ measure(); schedule(); }, {passive:true});
+  window.addEventListener("orientationchange", ()=>{ measure(); schedule(); });
+  // 字体加载完成、内容重排后高度会变，补测一次
+  if(document.fonts && document.fonts.ready) document.fonts.ready.then(measure).catch(()=>{});
+}
+
 /* ---------------- CSV ---------------- */
 function exportCSV(){
   const rows = [["产品名称","内核/版本","类别","细分类型","安全可靠等级","送测单位","通过测评时间","公告期号","公告日期","有效期至","状态","剩余天数","复核情况","公告链接"]];
@@ -2468,6 +2532,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
   render();
   renderUpdated();
   bindLapsedShortcut();
+  initStickyDock();
   // 每分钟刷新一次“x 分钟前”
   setInterval(renderUpdated, 60000);
 
