@@ -876,6 +876,10 @@ function render(){
 }
 
 /* ---------------- 数据更新时间 ---------------- */
+/* 采集周期（分钟），与 .github/workflows/collect.yml 的 cron 保持一致：
+   每天一次（UTC 00:17）。改采集频率时同步改这里。 */
+const CYCLE_MIN = 24 * 60;
+
 function renderUpdated(){
   const box = $("updBox"), txt = $("updText");
   if(!box || !txt) return;
@@ -898,14 +902,15 @@ function renderUpdated(){
   else if(diffMin < 60*24) ago = `${Math.floor(diffMin/60)} 小时前`;
   else ago = `${Math.floor(diffMin/1440)} 天前`;
 
-  // 超过 24 小时视为采集可能中断（正常每 6 小时一次）
+  // 采集周期为每天一次（见 .github/workflows/collect.yml 的 cron）。
+  // 陈旧阈值按周期推算：超过 1.5 个周期变黄，超过 4 个周期变灰。
   let cls = "upd";
-  if(diffMin >= 60*24*3) cls = "upd old";
-  else if(diffMin >= 60*24) cls = "upd stale";
+  if(diffMin >= CYCLE_MIN * 4) cls = "upd old";
+  else if(diffMin >= CYCLE_MIN * 1.5) cls = "upd stale";
 
   box.className = cls;
   txt.innerHTML = `数据更新于 <b>${fmtLocal(gen)}</b> <span class="ago">· ${ago}</span>`;
-  box.title = "采集器最后运行时间（本地时区）。GitHub Actions 每 6 小时自动采集一次。";
+  box.title = "采集器最后运行时间（本地时区）。GitHub Actions 每天自动采集一次（北京时间 08:17）。";
 }
 
 /* ---------------- KPIs ---------------- */
